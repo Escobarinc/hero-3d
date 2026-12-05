@@ -344,7 +344,7 @@ function loadChar(id, onProgress) {
       cache[id] = { model:wrap, U, emissive, footprint:fp, preset:0 };
       delete pending[id];
       resolve(cache[id]);
-    }, (e) => { if (e.total && job.onProgress) job.onProgress(e.loaded / e.total); },
+    }, (e) => { if (e.total && job.onProgress) job.onProgress(Math.min(1, e.loaded / e.total)); },   // GitHub posílá data zkomprimovaná → max 100 %
     (err) => { delete pending[id]; reject(err); });
   });
   pending[id] = job;
