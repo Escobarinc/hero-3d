@@ -16,6 +16,7 @@ Kamera obchází postavu podle scrollu (6 záběrů), v jedné sekci se rozsvít
 - „Iron Man“ od Grant Riley – https://sketchfab.com/3d-models/iron-man-69dde1ad49e94852984e3d83928efd65 – CC BY-NC 4.0 (https://creativecommons.org/licenses/by-nc/4.0/)
 - „Spider-Man No Way Home | Spider-Man Upgraded“ od Capi – https://sketchfab.com/3d-models/spider-man-no-way-home-spider-man-upgraded-784509ea559944e18b97ac4c070ff563 – CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
 - „Victor von Doom“ od Little Cammie – https://sketchfab.com/3d-models/victor-von-doom-ad36ba22e3744acdaf4d724b58408a6a – CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+- „Avengers logo“ (3D) od TAIGA-ZOE – https://sketchfab.com/3d-models/avengers-logo-d3424aebce0b4ba2a3b65d25da8c4fe2 – CC BY 4.0. Logo Avengers je ochranná známka Marvelu.
 
 Úpravy: zmenšené textury (max 2048 px, JPEG), sloučené duplicitní textury, přebarvování v prohlížeči.
 

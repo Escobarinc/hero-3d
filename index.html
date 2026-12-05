@@ -34,9 +34,9 @@
   .reveal { opacity:0; transform:translateY(40px); }
 
   /* otáčející se znak v úvodu (vlastní kresba, ne logo Marvelu) */
-  .emblem { width:86px; height:86px; margin-bottom:22px; perspective:500px; }
-  .emblem svg { width:100%; height:100%; animation:spin 9s linear infinite; filter:drop-shadow(0 0 14px rgba(216,169,74,.35)); }
-  @keyframes spin { from { transform:rotateY(0deg); } to { transform:rotateY(360deg); } }
+  .emblem { width:120px; height:120px; margin:0 0 14px -10px; }
+  .emblem canvas { width:100%; height:100%; display:block; }
+  section.right .emblem { margin-left:auto; margin-right:-10px; }
 
   header { position:fixed; top:0; left:0; right:0; z-index:6; display:flex; justify-content:space-between; align-items:center; gap:20px;
     padding:18px 7vw; font-size:12px; letter-spacing:.25em; text-transform:uppercase; color:#cfc7bc;
@@ -80,7 +80,7 @@
     section.bottom { align-items:flex-start; }
     .copy { text-shadow:0 2px 18px rgba(0,0,0,.9); }
     .copy p { font-size:14px; }
-    .emblem { width:60px; height:60px; margin-bottom:14px; }
+    .emblem { width:84px; height:84px; margin:0 0 8px -8px; }
     #picker { bottom:16px; }
     #picker button span { display:none; } #picker button { padding:8px; }
   }
@@ -220,12 +220,8 @@ const CHARS = {
   },
 };
 
-// Otáčející se znak (vlastní kresba, NE logo Avengers – to je ochranná známka Marvelu)
-const EMBLEM = `<div class="emblem"><svg viewBox="0 0 100 100"><defs>
-  <linearGradient id="gm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6dc95"/><stop offset=".5" stop-color="#b8874a"/><stop offset="1" stop-color="#6d4a1f"/></linearGradient></defs>
-  <circle cx="50" cy="50" r="40" fill="none" stroke="url(#gm)" stroke-width="7"/>
-  <path d="M50 18 L58 44 L84 50 L58 56 L50 82 L42 56 L16 50 L42 44 Z" fill="url(#gm)"/>
-  <circle cx="50" cy="50" r="6" fill="#07070a"/></svg></div>`;
+// Místo pro otáčející se 3D logo Avengers (vykresluje ho samostatná malá scéna, viz bod 8)
+const EMBLEM = `<div class="emblem" id="emblemSlot"></div>`;
 
 // =====================================================================
 // 2) SCÉNA, KAMERA, SVĚTLA (společné pro všechny postavy)
@@ -370,6 +366,33 @@ function prepShots(list) {
 function setShot(i) { const s = shots[i]; Object.assign(cam, { a:s.a, r:s.r, y:s.y, lx:s.look[0], ly:s.look[1], lz:s.look[2], fov:s.fov, sx:s.sx, mz:s.mz, my:s.my }); }
 
 // =====================================================================
+// 8) OTÁČEJÍCÍ SE 3D LOGO – vlastní malá scéna a vlastní plátno (canvas)
+// =====================================================================
+const logoCanvas = document.createElement('canvas');
+const logoR = new THREE.WebGLRenderer({ canvas:logoCanvas, antialias:true, alpha:true });
+logoR.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+logoR.setSize(240, 240, false);
+logoR.toneMapping = THREE.ACESFilmicToneMapping;
+logoR.outputColorSpace = THREE.SRGBColorSpace;
+const logoScene = new THREE.Scene();
+logoScene.environment = new THREE.PMREMGenerator(logoR).fromScene(new RoomEnvironment(), 0.04).texture;
+const logoKey = new THREE.DirectionalLight(0xffffff, 2); logoKey.position.set(2, 3, 4); logoScene.add(logoKey);
+const logoCam = new THREE.PerspectiveCamera(30, 1, 0.1, 50); logoCam.position.set(0, 0, 4.2);
+const logoSpin = new THREE.Group(); logoScene.add(logoSpin);
+loader.load('models/avengers-logo.glb', (gltf) => {
+  const m = gltf.scene;
+  const box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3());
+  // logo v modelu leží "na zemi" (nejtenčí je osa Y) – postavíme ho čelem ke kameře
+  if (size.y < size.x && size.y < size.z) m.rotation.x = Math.PI / 2;
+  m.updateMatrixWorld(true);
+  const b2 = new THREE.Box3().setFromObject(m);
+  m.scale.setScalar(2 / Math.max(...b2.getSize(new THREE.Vector3()).toArray()));
+  m.updateMatrixWorld(true);
+  m.position.sub(new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3()));
+  logoSpin.add(m);
+});
+
+// =====================================================================
 // 6) STRÁNKA POSTAVY – texty, scroll, přepínač barev
 // =====================================================================
 const glow = { v:0 };
@@ -400,8 +423,11 @@ function buildPage(id) {
   document.getElementById('footer').innerHTML =
     `Cvičný nekomerční fanouškovský projekt pro výuku 3D webů, bez vztahu k Marvel / Disney. Postavy jsou chráněné značky Marvelu.<br>
      3D model: <a href="${k.url}" target="_blank" rel="noopener">„${k.title}“</a> od <a href="${k.authorUrl}" target="_blank" rel="noopener">${k.author}</a>,
-     licence <a href="${k.licenseUrl}" target="_blank" rel="noopener">${k.license}</a>. Upraveno: zmenšené textury, přebarvení v prohlížeči.`;
+     licence <a href="${k.licenseUrl}" target="_blank" rel="noopener">${k.license}</a>. Upraveno: zmenšené textury, přebarvení v prohlížeči.<br>
+     3D logo: <a href="https://sketchfab.com/3d-models/avengers-logo-d3424aebce0b4ba2a3b65d25da8c4fe2" target="_blank" rel="noopener">„Avengers logo“</a> od <a href="https://sketchfab.com/TAIGA-ZOE" target="_blank" rel="noopener">TAIGA-ZOE</a>,
+     licence <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> (zmenšené textury). Logo Avengers je ochranná známka Marvelu.`;
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.id === id));
+  document.getElementById('emblemSlot').appendChild(logoCanvas);
   shots = prepShots(c.shots); setShot(0);
   fxLight.color.set(c.light.color); fxLight.position.set(...c.light.pos);
 }
@@ -503,6 +529,8 @@ function frame() {
     fxLight.intensity = glow.v * CHARS[current].light.power * pulse;
   }
   hero.position.y = Math.sin(t * 0.9) * 0.006;
+  logoSpin.rotation.y = t * 0.6;   // pomalé otáčení loga
+  if (logoCanvas.isConnected && scrollY < innerHeight) logoR.render(logoScene, logoCam);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
