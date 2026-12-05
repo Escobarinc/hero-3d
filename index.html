@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hero 3D – fan studie</title>
+<style>
+  :root { --ink:#f1ece4; --muted:#8d877f; --a1:#c8202f; --a2:#d8a94a; --glow:rgba(120,20,25,.35); --bg:#07070a; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { background:var(--bg); color:var(--ink); font-family:"Helvetica Neue", Helvetica, Arial, sans-serif; }
+  canvas#scene { position:fixed; inset:0; width:100vw; height:100vh; display:block; z-index:1; transition:opacity .5s; }
+
+  #backdrop { position:fixed; inset:0; z-index:0; pointer-events:none;
+    background:radial-gradient(ellipse 60% 55% at 50% 55%, var(--glow), rgba(7,7,10,0) 70%),
+               radial-gradient(ellipse 120% 80% at 50% 110%, #15100f, #07070a 60%); }
+  /* velké jméno postavy za ní */
+  #bigword { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; z-index:0;
+    font-weight:800; letter-spacing:-0.03em; line-height:.86; pointer-events:none; white-space:pre;
+    color:transparent; -webkit-text-stroke:1px var(--a2); opacity:.45; }
+  #vignette { position:fixed; inset:0; z-index:3; pointer-events:none;
+    background:radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,.65) 100%); }
+
+  main { position:relative; z-index:4; pointer-events:none; }
+  section { height:100vh; display:flex; align-items:center; padding:0 7vw; }
+  section.right { justify-content:flex-end; text-align:right; }
+  section.bottom { align-items:flex-end; padding-bottom:16vh; }
+  .copy { max-width:420px; }
+  .kicker { font-size:11px; letter-spacing:.35em; text-transform:uppercase; color:var(--a2); margin-bottom:14px; }
+  .copy h2 { font-size:clamp(34px, 5vw, 72px); font-weight:300; line-height:.95; letter-spacing:-0.02em; text-transform:uppercase; }
+  .copy h2 em { font-style:normal; color:var(--a1); }
+  .copy p { margin-top:18px; font-size:15px; line-height:1.55; color:#b5ada3; }
+  .stat { font-size:clamp(64px, 11vw, 160px); font-weight:200; letter-spacing:-0.04em; line-height:.9; }
+  .stat small { font-size:.25em; letter-spacing:0; color:var(--muted); margin-left:.3em; }
+  .reveal { opacity:0; transform:translateY(40px); }
+
+  /* otáčející se znak v úvodu (vlastní kresba, ne logo Marvelu) */
+  .emblem { width:86px; height:86px; margin-bottom:22px; perspective:500px; }
+  .emblem svg { width:100%; height:100%; animation:spin 9s linear infinite; filter:drop-shadow(0 0 14px rgba(216,169,74,.35)); }
+  @keyframes spin { from { transform:rotateY(0deg); } to { transform:rotateY(360deg); } }
+
+  header { position:fixed; top:0; left:0; right:0; z-index:6; display:flex; justify-content:space-between; align-items:center; gap:20px;
+    padding:18px 7vw; font-size:12px; letter-spacing:.25em; text-transform:uppercase; color:#cfc7bc;
+    background:linear-gradient(rgba(7,7,10,.75), rgba(7,7,10,0)); }
+  header b { font-weight:600; letter-spacing:.35em; color:var(--ink); white-space:nowrap; }
+  header b i { font-style:normal; color:var(--a1); }
+  /* přepínání postav */
+  nav { display:flex; gap:4px; background:rgba(20,18,18,.6); border:1px solid rgba(255,255,255,.08); border-radius:999px; padding:4px;
+    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
+  nav a { display:flex; flex-direction:column; align-items:center; padding:6px 16px; border-radius:999px; text-decoration:none; color:#cfc7bc; line-height:1.25; }
+  nav a small { font-size:8.5px; letter-spacing:.3em; color:var(--muted); }
+  nav a span { font-size:11px; letter-spacing:.2em; font-weight:600; }
+  nav a.on { background:var(--ink); color:#111; }
+  nav a.on small { color:#6b655e; }
+  #progress { position:fixed; left:0; top:0; height:2px; width:0; background:linear-gradient(90deg, var(--a1), var(--a2)); z-index:7; }
+
+  #picker { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); z-index:5; display:flex; gap:6px; align-items:center;
+    background:rgba(20,18,18,.7); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+    border:1px solid rgba(255,255,255,.08); border-radius:999px; padding:6px; box-shadow:0 6px 30px rgba(0,0,0,.4); }
+  #picker button { border:0; background:transparent; border-radius:999px; padding:8px 14px 8px 8px; display:flex; align-items:center; gap:8px;
+    font:inherit; font-size:12px; cursor:pointer; color:#cfc7bc; white-space:nowrap; }
+  #picker button i { width:18px; height:18px; border-radius:50%; display:block; box-shadow:inset 0 0 0 1px rgba(255,255,255,.2); }
+  #picker button.on { background:var(--ink); color:#111; }
+
+  #loader { position:fixed; inset:0; z-index:10; background:var(--bg); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px;
+    font-size:12px; letter-spacing:.3em; text-transform:uppercase; transition:opacity .6s; color:#cfc7bc; }
+  #loader.hide { opacity:0; pointer-events:none; }
+  #loader .bar { width:220px; height:2px; background:#222; }
+  #loader .bar div { height:100%; width:0; background:linear-gradient(90deg, var(--a1), var(--a2)); transition:width .2s; }
+
+  footer { position:relative; z-index:4; padding:60px 7vw 120px; font-size:12px; color:#8d877f; line-height:1.7; background:var(--bg); }
+  footer a { color:inherit; }
+  @media (max-width:700px) {
+    header { flex-direction:column; align-items:stretch; gap:10px; padding:14px 16px; }
+    header b { text-align:center; }
+    nav { justify-content:space-between; }
+    nav a { flex:1; padding:6px 4px; }
+    nav a span { font-size:10px; letter-spacing:.08em; }
+    nav a small { font-size:7.5px; letter-spacing:.15em; }
+    section, section.right { align-items:flex-start; padding:20vh 16px 0; text-align:left; justify-content:flex-start; }
+    section.bottom { align-items:flex-start; }
+    .copy { text-shadow:0 2px 18px rgba(0,0,0,.9); }
+    .copy p { font-size:14px; }
+    .emblem { width:60px; height:60px; margin-bottom:14px; }
+    #picker { bottom:16px; }
+    #picker button span { display:none; } #picker button { padding:8px; }
+  }
+</style>
+</head>
+<body>
+<div id="loader"><div id="ldname">Načítám</div><div class="bar"><div></div></div><div id="pct">0 %</div></div>
+<div id="progress"></div>
+<header>
+  <b>Hero<i>·</i>3D</b>
+  <nav id="nav"></nav>
+</header>
+<div id="backdrop"></div>
+<div id="bigword"></div>
+<canvas id="scene"></canvas>
+<div id="vignette"></div>
+<main id="main"></main>
+<footer id="footer"></footer>
+<div id="picker"></div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+gsap.registerPlugin(ScrollTrigger);
+
+// =====================================================================
+// 1) POSTAVY – tady je všechno, čím se stránky liší. Novou postavu přidáš
+//    zkopírováním jednoho bloku a úpravou textů, záběrů a barev.
+// =====================================================================
+// shots: pos = kde stojí kamera, look = kam se dívá, fov = zoom, sx = posun postavy do strany
+//        (kladné = doleva), mz/my = extra oddálení / posun dolů jen na mobilu.
+// bands: které barvy z textury jdou přebarvit: [odstín od, odstín do, sytost od, sytost do, typická světlost]
+const CHARS = {
+  'iron-man': {
+    name:'Iron Man', cat:'Obleky', big:'IRON MAN', file:'models/ironman.glb', turn:0,
+    a1:'#c8202f', a2:'#d8a94a', glow:'rgba(120,20,25,.35)',
+    light:{ color:0x9fd4ff, pos:[0, 1.42, 0.2], power:6 },
+    bands:{ A:[340, 17, .35, 1, .30], B:[20, 60, .3, 1, .62] },
+    sections:[
+      { cls:'bottom', kicker:'01 · Oblek', html:'<h2>Titan.<br><em>Zlato.</em> Oheň.</h2><p>Scrolluj dolů. Kamera obejde celý pancíř.</p>' },
+      { cls:'right', kicker:'02 · Helma', html:'<h2>Oči, které<br><em>nespí</em></h2><p>Displej v helmě promítá data přímo před oči. Štěrbiny svítí, když je oblek naživu.</p>' },
+      { cls:'', kicker:'03 · Reaktor', glow:1, html:'<div class="stat">3<small>GJ/s</small></div><p>Obloukový reaktor v hrudi. Teď se rozsvítí – to jsou místa, která mají v modelu vlastní světlo (emissive).</p>' },
+      { cls:'right', kicker:'04 · Repulzor', glow:.5, html:'<h2>Ruka,<br>která <em>střílí</em></h2><p>Dlaň s repulzorem slouží ke stabilizaci letu i jako zbraň.</p>' },
+      { cls:'', kicker:'05 · Záda', html:'<h2>Pláty jako<br><em>šupiny</em></h2><p>Segmenty na zádech se překrývají, aby se pancíř mohl ohýbat.</p>' },
+      { cls:'right bottom', kicker:'06 · Lak', html:'<h2>Vyber si<br><em>barvu</em></h2><p>Tlačítka dole přebarví pancíř v reálném čase.</p>' },
+    ],
+    shots:[
+      { pos:[ 0.0, 1.05,  6.0], look:[ 0.00, 1.00, 0.00], fov:30, sx:0    },
+      { pos:[ 0.9, 1.85,  2.4], look:[ 0.00, 1.74, 0.00], fov:22, sx:0.22 },
+      { pos:[-1.0, 1.50,  2.6], look:[ 0.00, 1.42, 0.00], fov:26, sx:-0.22},
+      { pos:[ 1.5, 1.15,  1.5], look:[ 0.38, 0.98, 0.05], fov:28, sx:0.2, mz:2.1, my:-0.26 },
+      { pos:[-1.8, 1.55, -4.0], look:[ 0.00, 1.15, 0.00], fov:30, sx:-0.2 },
+      { pos:[-3.4, 0.40,  4.4], look:[ 0.00, 1.05, 0.00], fov:30, sx:0.16 },
+    ],
+    presets:[
+      { name:'Klasik',      dot:['#a3111d','#d8a94a'], A:'#7a1018', B:'#b8874a', mix:0, metal:0 },
+      { name:'War Machine', dot:['#4a4e54','#a7adb3'], A:'#4a4e54', B:'#a7adb3', mix:1, metal:.8 },
+      { name:'Stealth',     dot:['#121315','#34363a'], A:'#141518', B:'#3a3c40', mix:1, metal:.3 },
+      { name:'Zlatá',       dot:['#c79a3c','#f0d48a'], A:'#c99a3a', B:'#efd28a', mix:1, metal:.9 },
+    ],
+    credit:{ title:'Iron Man', url:'https://sketchfab.com/3d-models/iron-man-69dde1ad49e94852984e3d83928efd65',
+      author:'Grant Riley', authorUrl:'https://sketchfab.com/grandriley', license:'CC BY-NC 4.0', licenseUrl:'https://creativecommons.org/licenses/by-nc/4.0/' },
+  },
+
+  'spider-man': {
+    name:'Spider-Man', cat:'Hrdinové', big:'SPIDER‑MAN', file:'models/spiderman.glb', turn:0,
+    a1:'#e0253a', a2:'#d9b25a', glow:'rgba(30,50,140,.34)',
+    light:{ color:0xbfe4ff, pos:[0, 1.62, 0.4], power:3 },
+    bands:{ A:[340, 18, .35, 1, .60], B:[24, 60, .3, 1, .70] },
+    sections:[
+      { cls:'bottom', kicker:'01 · Hrdina', html:'<h2>Přítel<br>z <em>okolí</em></h2><p>Scrolluj dolů. Kamera obejde celý oblek.</p>' },
+      { cls:'right', kicker:'02 · Maska', glow:1, html:'<h2>Oči, které<br><em>vidí</em> víc</h2><p>Čočky v masce se zužují a rozšiřují podle výrazu. Teď se rozsvítí.</p>' },
+      { cls:'', kicker:'03 · Pavouk', html:'<div class="stat">8<small>nohou</small></div><p>Znak na hrudi je to první, co si každý zapamatuje.</p>' },
+      { cls:'right', kicker:'04 · Síť', html:'<h2>Vystřelovač<br><em>sítí</em></h2><p>Na zápěstí. Stačí dva prsty a jede se mezi mrakodrapy.</p>' },
+      { cls:'', kicker:'05 · Záda', html:'<h2>Pavučina<br>až na <em>záda</em></h2><p>Vzor sítě vede po celém těle – přední i zadní strana obleku.</p>' },
+      { cls:'right bottom', kicker:'06 · Oblek', html:'<h2>Vyber si<br><em>oblek</em></h2><p>Tlačítka dole přebarví oblek v reálném čase.</p>' },
+    ],
+    shots:[
+      { pos:[ 0.0, 1.05,  6.0], look:[ 0.00, 1.00, 0.00], fov:30, sx:0    },
+      { pos:[ 0.9, 1.80,  2.4], look:[ 0.00, 1.68, 0.05], fov:22, sx:0.22 },
+      { pos:[-1.1, 1.50,  2.9], look:[ 0.00, 1.42, 0.05], fov:26, sx:-0.22},
+      { pos:[ 2.2, 1.35,  1.8], look:[ 0.66, 1.12, 0.05], fov:28, sx:0.2, mz:2.1, my:-0.24 },
+      { pos:[-1.8, 1.55, -4.0], look:[ 0.00, 1.15, 0.00], fov:30, sx:-0.2 },
+      { pos:[-3.4, 0.40,  4.4], look:[ 0.00, 1.05, 0.00], fov:30, sx:0.16 },
+    ],
+    presets:[
+      { name:'Upgraded', dot:['#c4192b','#d9b25a'], A:'#c4192b', B:'#d9b25a', mix:0, metal:0 },
+      { name:'Klasik',   dot:['#c4192b','#1f4bb0'], A:'#c4192b', B:'#1f4bb0', mix:1, metal:0 },
+      { name:'Symbiont', dot:['#0d0d10','#e8e8e8'], A:'#121216', B:'#e2e2e2', mix:1, metal:.2 },
+      { name:'Stealth',  dot:['#2a2d33','#0f1012'], A:'#2a2d33', B:'#3a3d42', mix:1, metal:.5 },
+    ],
+    credit:{ title:'Spider-Man No Way Home | Spider-Man Upgraded', url:'https://sketchfab.com/3d-models/spider-man-no-way-home-spider-man-upgraded-784509ea559944e18b97ac4c070ff563',
+      author:'Capi', authorUrl:'https://sketchfab.com/URMOMMYalt', license:'CC BY 4.0', licenseUrl:'https://creativecommons.org/licenses/by/4.0/' },
+  },
+
+  'doom': {
+    name:'Doom', cat:'Padouši', big:'DOOM', file:'models/doom.glb', turn:0,
+    a1:'#3fae5a', a2:'#9aa3a8', glow:'rgba(20,110,50,.32)',
+    light:{ color:0x57ff7a, pos:[0.45, 1.1, 0.5], power:3.5 },
+    bands:{ A:[90, 180, .2, 1, .22], B:[0, 360, 0, .2, .35] },
+    skipMats:/^material_[0-3]$/,   // kůže a oči se nepřebarvují
+    sections:[
+      { cls:'bottom', kicker:'01 · Vládce', html:'<h2>Vládce<br><em>Latverie</em></h2><p>Scrolluj dolů. Kamera obejde celé brnění.</p>' },
+      { cls:'right', kicker:'02 · Maska', html:'<h2>Železná<br><em>tvář</em></h2><p>Maska skrývá jizvy i výraz. Nikdo neví, co si zrovna myslí.</p>' },
+      { cls:'', kicker:'03 · Moc', glow:1, html:'<div class="stat">2<small>světy</small></div><p>Věda i magie. Teď se rozsvítí zelená záře – světlo, které jsme do scény přidali navíc.</p>' },
+      { cls:'right', kicker:'04 · Rukavice', glow:.5, html:'<h2>Pěst<br>z <em>oceli</em></h2><p>Rukavice brnění unesou víc, než by zvedl kdokoli bez obleku.</p>' },
+      { cls:'', kicker:'05 · Plášť', html:'<h2>Zelený<br><em>plášť</em></h2><p>Látka a kov dohromady – kontrast, který z něj dělá krále mezi padouchy.</p>' },
+      { cls:'right bottom', kicker:'06 · Barvy', html:'<h2>Vyber si<br><em>barvu</em></h2><p>Tlačítka dole přebarví plášť a brnění v reálném čase.</p>' },
+    ],
+    shots:[
+      { pos:[ 0.0, 1.05,  6.0], look:[ 0.00, 1.00, 0.00], fov:30, sx:0    },
+      { pos:[ 0.9, 1.80,  2.4], look:[ 0.00, 1.66, 0.00], fov:22, sx:0.22 },
+      { pos:[-1.0, 1.50,  2.6], look:[ 0.00, 1.40, 0.00], fov:26, sx:-0.22},
+      { pos:[ 1.4, 1.30,  2.0], look:[ 0.40, 1.10, 0.12], fov:30, sx:0.2, mz:2.1, my:-0.26 },
+      { pos:[-1.8, 1.55, -4.0], look:[ 0.00, 1.15, 0.00], fov:30, sx:-0.2 },
+      { pos:[-3.4, 0.40,  4.4], look:[ 0.00, 1.05, 0.00], fov:30, sx:0.16 },
+    ],
+    presets:[
+      { name:'Klasik', dot:['#1f5a2c','#8d969c'], A:'#1f5a2c', B:'#8d969c', mix:0, metal:0 },
+      { name:'Stín',   dot:['#101113','#3a3d42'], A:'#101113', B:'#3a3d42', mix:1, metal:.4 },
+      { name:'Karmín', dot:['#6e0f17','#9aa3a8'], A:'#4a0a10', B:'#9aa3a8', mix:1, metal:.6 },
+      { name:'Zlatý',  dot:['#3a2a12','#d8a94a'], A:'#2a1d0e', B:'#c99a3a', mix:1, metal:.9 },
+    ],
+    credit:{ title:'Victor von Doom', url:'https://sketchfab.com/3d-models/victor-von-doom-ad36ba22e3744acdaf4d724b58408a6a',
+      author:'Little Cammie', authorUrl:'https://sketchfab.com/Ca271m', license:'CC BY 4.0', licenseUrl:'https://creativecommons.org/licenses/by/4.0/' },
+  },
+};
+
+// Otáčející se znak (vlastní kresba, NE logo Avengers – to je ochranná známka Marvelu)
+const EMBLEM = `<div class="emblem"><svg viewBox="0 0 100 100"><defs>
+  <linearGradient id="gm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6dc95"/><stop offset=".5" stop-color="#b8874a"/><stop offset="1" stop-color="#6d4a1f"/></linearGradient></defs>
+  <circle cx="50" cy="50" r="40" fill="none" stroke="url(#gm)" stroke-width="7"/>
+  <path d="M50 18 L58 44 L84 50 L58 56 L50 82 L42 56 L16 50 L42 44 Z" fill="url(#gm)"/>
+  <circle cx="50" cy="50" r="6" fill="#07070a"/></svg></div>`;
+
+// =====================================================================
+// 2) SCÉNA, KAMERA, SVĚTLA (společné pro všechny postavy)
+// =====================================================================
+const canvas = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.05, 100);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.55;
+
+const key = new THREE.DirectionalLight(0xfff1dd, 2.2); key.position.set(3, 5, 4); scene.add(key);
+const rim1 = new THREE.DirectionalLight(0xff2a2a, 2.5); rim1.position.set(-4, 3, -3); scene.add(rim1);
+const rim2 = new THREE.DirectionalLight(0x6fa8ff, 1.4); rim2.position.set(4, 2, -4); scene.add(rim2);
+const fxLight = new THREE.PointLight(0xffffff, 0, 2.5, 2); scene.add(fxLight);   // "kouzelné" světlo (reaktor, magie…)
+
+function shadowTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(128,128,0,128,128,128);
+  grd.addColorStop(0, 'rgba(0,0,0,0.8)'); grd.addColorStop(0.6, 'rgba(0,0,0,0.3)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grd; g.fillRect(0,0,256,256);
+  return new THREE.CanvasTexture(c);
+}
+const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1,1), new THREE.MeshBasicMaterial({ map:shadowTexture(), transparent:true, depthWrite:false }));
+shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.002;
+scene.add(shadow);
+const hero = new THREE.Group();
+scene.add(hero);
+
+// =====================================================================
+// 3) PŘEBARVENÍ – barvy jsou v texturách, takže je měníme v shaderu:
+//    pixel v pásmu A (např. červená) dostane barvu uA, v pásmu B barvu uB.
+// =====================================================================
+function patchMaterial(m, U) {
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, U);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        uniform vec3 uA; uniform vec3 uB; uniform vec4 uBandA; uniform vec4 uBandB; uniform vec2 uRef;
+        uniform float uMix; uniform float uMetal;
+        float armorMask = 0.0;
+        vec3 rgb2hsv(vec3 c){ vec4 K=vec4(0.,-1./3.,2./3.,-1.); vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g));
+          vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r)); float d=q.x-min(q.w,q.y); float e=1e-10;
+          return vec3(abs(q.z+(q.w-q.y)/(6.*d+e)), d/(q.x+e), q.x); }
+        float band(vec3 h, vec4 b){
+          float hue = h.x * 360.0;
+          float inHue = b.x <= b.y ? step(b.x, hue) * step(hue, b.y) : max(step(b.x, hue), step(hue, b.y));
+          float s = smoothstep(b.z - 0.06, b.z + 0.06, h.y) * (1.0 - smoothstep(b.w - 0.06, b.w + 0.06, h.y));
+          return inHue * s; }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        {
+          vec3 s = pow(max(diffuseColor.rgb, 0.0), vec3(1.0/2.2));
+          vec3 h = rgb2hsv(s);
+          float wA = band(h, uBandA), wB = band(h, uBandB) * (1.0 - wA);
+          vec3 recol = diffuseColor.rgb;
+          recol = mix(recol, uA * (h.z / uRef.x), wA);
+          recol = mix(recol, uB * (h.z / uRef.y), wB);
+          armorMask = clamp(wA + wB, 0.0, 1.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, recol, uMix);
+        }`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        metalnessFactor = mix(metalnessFactor, 1.0, uMetal * armorMask);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.32, uMetal * armorMask);`);
+  };
+  m.needsUpdate = true;
+}
+
+// =====================================================================
+// 4) NAČTENÍ POSTAVY (každý model se načte jen jednou, pak zůstane v paměti)
+// =====================================================================
+const loader = new GLTFLoader();
+const cache = {}, pending = {};
+function loadChar(id, onProgress) {
+  const c = CHARS[id];
+  if (cache[id]) return Promise.resolve(cache[id]);
+  if (pending[id]) { pending[id].onProgress = onProgress; return pending[id].promise; }
+  const job = { onProgress };
+  job.promise = new Promise((resolve, reject) => {
+    loader.load(c.file, (gltf) => {
+      const model = gltf.scene;
+      model.updateMatrixWorld(true);
+      // srovnání velikosti: postava vysoká 2 jednotky, nohy na zemi, uprostřed
+      const box = new THREE.Box3().setFromObject(model, true);
+      const size = box.getSize(new THREE.Vector3());
+      model.scale.multiplyScalar(2 / size.y);
+      model.updateMatrixWorld(true);
+      const b2 = new THREE.Box3().setFromObject(model, true);
+      const ctr = b2.getCenter(new THREE.Vector3());
+      model.position.x -= ctr.x; model.position.z -= ctr.z; model.position.y -= b2.min.y;
+      const wrap = new THREE.Group(); wrap.add(model); wrap.rotation.y = c.turn || 0;
+      const fp = new THREE.Box3().setFromObject(wrap, true).getSize(new THREE.Vector3());
+
+      const U = { uA:{ value:new THREE.Color(c.presets[0].A) }, uB:{ value:new THREE.Color(c.presets[0].B) },
+        uBandA:{ value:new THREE.Vector4(...c.bands.A.slice(0,4)) }, uBandB:{ value:new THREE.Vector4(...c.bands.B.slice(0,4)) },
+        uRef:{ value:new THREE.Vector2(c.bands.A[4], c.bands.B[4]) }, uMix:{ value:0 }, uMetal:{ value:0 } };
+      const mats = new Set();
+      model.traverse((o) => {
+        if (!o.isMesh) return;
+        if (o.isSkinnedMesh) o.frustumCulled = false;   // kostra posouvá vrcholy, ořez by je mohl omylem schovat
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => mats.add(m));
+      });
+      const emissive = [];
+      mats.forEach((m) => {
+        if (m.emissiveMap || (m.emissive && m.emissive.getHex() !== 0)) emissive.push({ m, base:m.emissiveIntensity || 1 });
+        if (!(c.skipMats && c.skipMats.test(m.name))) patchMaterial(m, U);
+      });
+      cache[id] = { model:wrap, U, emissive, footprint:fp, preset:0 };
+      delete pending[id];
+      resolve(cache[id]);
+    }, (e) => { if (e.total && job.onProgress) job.onProgress(e.loaded / e.total); },
+    (err) => { delete pending[id]; reject(err); });
+  });
+  pending[id] = job;
+  return job.promise;
+}
+
+// =====================================================================
+// 5) KAMERA – jede po kružnici (úhel, vzdálenost, výška), nikdy skrz postavu
+// =====================================================================
+let shots = [];
+const cam = { a:0, r:0, y:0, lx:0, ly:0, lz:0, fov:30, sx:0, mz:1, my:-0.16 };
+function prepShots(list) {
+  let prevA = 0;
+  return list.map((s0) => {
+    const s = { ...s0, mz:s0.mz || 1, my:s0.my || -0.16 };
+    let a = Math.atan2(s.pos[0], s.pos[2]);
+    while (a - prevA > Math.PI) a -= Math.PI * 2;
+    while (a - prevA < -Math.PI) a += Math.PI * 2;
+    s.a = a; s.r = Math.hypot(s.pos[0], s.pos[2]); s.y = s.pos[1]; prevA = a;
+    return s;
+  });
+}
+function setShot(i) { const s = shots[i]; Object.assign(cam, { a:s.a, r:s.r, y:s.y, lx:s.look[0], ly:s.look[1], lz:s.look[2], fov:s.fov, sx:s.sx, mz:s.mz, my:s.my }); }
+
+// =====================================================================
+// 6) STRÁNKA POSTAVY – texty, scroll, přepínač barev
+// =====================================================================
+const glow = { v:0 };
+let current = null, active = null, switching = 0;
+
+function buildNav() {
+  document.getElementById('nav').innerHTML = Object.entries(CHARS)
+    .map(([id, c]) => `<a href="#${id}" data-id="${id}"><small>${c.cat}</small><span>${c.name}</span></a>`).join('');
+}
+function fitBigword(c) {
+  const el = document.getElementById('bigword');
+  const mobile = innerWidth <= 700;
+  const text = mobile ? c.big.replace(' ', '\n') : c.big;   // na mobilu dvě řádky
+  el.textContent = text;
+  const longest = Math.max(...text.split('\n').map(t => t.length));
+  el.style.fontSize = Math.min(mobile ? 200 : 420, innerWidth * 0.9 / (longest * 0.66)) + 'px';
+}
+function buildPage(id) {
+  const c = CHARS[id];
+  const root = document.documentElement.style;
+  root.setProperty('--a1', c.a1); root.setProperty('--a2', c.a2); root.setProperty('--glow', c.glow);
+  document.title = `${c.name} – 3D fan studie`;
+  document.getElementById('ldname').textContent = `Načítám ${c.name}`;
+  fitBigword(c);
+  document.getElementById('main').innerHTML = c.sections.map((s, i) =>
+    `<section class="${s.cls}"><div class="copy reveal">${i === 0 ? EMBLEM : ''}<div class="kicker">${s.kicker}</div>${s.html}</div></section>`).join('');
+  const k = c.credit;
+  document.getElementById('footer').innerHTML =
+    `Cvičný nekomerční fanouškovský projekt pro výuku 3D webů, bez vztahu k Marvel / Disney. Postavy jsou chráněné značky Marvelu.<br>
+     3D model: <a href="${k.url}" target="_blank" rel="noopener">„${k.title}“</a> od <a href="${k.authorUrl}" target="_blank" rel="noopener">${k.author}</a>,
+     licence <a href="${k.licenseUrl}" target="_blank" rel="noopener">${k.license}</a>. Upraveno: zmenšené textury, přebarvení v prohlížeči.`;
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.id === id));
+  shots = prepShots(c.shots); setShot(0);
+  fxLight.color.set(c.light.color); fxLight.position.set(...c.light.pos);
+}
+function buildPicker(id, data) {
+  const c = CHARS[id], box = document.getElementById('picker'), U = data.U;
+  box.innerHTML = '';
+  c.presets.forEach((p, i) => {
+    const b = document.createElement('button');
+    b.innerHTML = `<i style="background:linear-gradient(135deg,${p.dot[0]} 50%,${p.dot[1]} 50%)"></i><span>${p.name}</span>`;
+    if (i === data.preset) b.classList.add('on');
+    b.onclick = () => {
+      data.preset = i;
+      box.querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on');
+      const A = new THREE.Color(p.A), B = new THREE.Color(p.B);
+      gsap.to(U.uA.value, { r:A.r, g:A.g, b:A.b, duration:.8 });
+      gsap.to(U.uB.value, { r:B.r, g:B.g, b:B.b, duration:.8 });
+      gsap.to(U.uMix, { value:p.mix, duration:.8 });
+      gsap.to(U.uMetal, { value:p.metal, duration:.8 });
+    };
+    box.appendChild(b);
+  });
+}
+function setupScroll(id) {
+  const c = CHARS[id];
+  const tl = gsap.timeline({ scrollTrigger:{ trigger:'main', start:'top top', end:'bottom bottom', scrub:1.2,
+    onUpdate:(st) => { document.getElementById('progress').style.width = (st.progress*100) + '%'; } } });
+  for (let i = 1; i < shots.length; i++) {
+    const s = shots[i];
+    tl.to(cam, { a:s.a, r:s.r, y:s.y, lx:s.look[0], ly:s.look[1], lz:s.look[2], fov:s.fov, sx:s.sx, mz:s.mz, my:s.my, ease:'power2.inOut', duration:1 });
+  }
+  gsap.fromTo('#bigword', { opacity:.45, scale:1 }, { opacity:0, scale:.85, scrollTrigger:{ trigger:'main', start:'top top', end:'15% top', scrub:true } });
+  c.sections.forEach((s, i) => {
+    if (!s.glow) return;
+    ScrollTrigger.create({ trigger:`main section:nth-child(${i + 1})`, start:'top 60%', end:'bottom 40%',
+      onToggle:(st) => gsap.to(glow, { v: st.isActive ? s.glow : 0, duration:.8 }) });
+  });
+  document.querySelectorAll('.reveal').forEach(el => {
+    gsap.to(el, { opacity:1, y:0, duration:1, ease:'power3.out', scrollTrigger:{ trigger:el.parentElement, start:'top 55%', end:'bottom 45%', toggleActions:'play reverse play reverse' } });
+  });
+}
+
+async function show(id) {
+  if (!CHARS[id]) id = 'iron-man';
+  if (id === current) return;
+  const token = ++switching;
+  current = id;
+  ScrollTrigger.getAll().forEach(t => t.kill());
+  gsap.killTweensOf(cam); glow.v = 0;
+  scrollTo(0, 0);
+  canvas.style.opacity = 0;
+  buildPage(id);
+  const ld = document.getElementById('loader');
+  const bar = document.querySelector('#loader .bar div'), pct = document.getElementById('pct');
+  if (!cache[id]) { bar.style.width = '0%'; pct.textContent = '0 %'; ld.classList.remove('hide'); }
+  let data;
+  try {
+    data = await loadChar(id, (p) => { if (current === id) { bar.style.width = Math.round(p*100) + '%'; pct.textContent = Math.round(p*100) + ' %'; } });
+  } catch (err) { pct.textContent = 'Model se nenačetl'; console.error(err); return; }
+  if (token !== switching) return;    // mezitím klikl na jinou postavu
+  if (active) hero.remove(active.model);
+  active = data; hero.add(data.model);
+  shadow.scale.set(Math.max(data.footprint.x, 0.6) * 1.1, Math.max(data.footprint.z, 0.5) * 1.8, 1);
+  buildPicker(id, data);
+  setupScroll(id);
+  ScrollTrigger.refresh();
+  ld.classList.add('hide');
+  canvas.style.opacity = 1;
+  // ostatní postavy si potichu načteme dopředu, aby přepnutí bylo rychlé
+  setTimeout(() => Object.keys(CHARS).forEach(k => loadChar(k).catch(() => {})), 2500);
+}
+history.scrollRestoration = 'manual';   // po obnovení stránky začni vždy nahoře
+buildNav();
+addEventListener('hashchange', () => show(location.hash.slice(1)));
+show(location.hash.slice(1));
+
+// ladění v konzoli: __shot(3) zmrazí kameru na 4. záběru
+window.__shot = (i) => { ScrollTrigger.getAll().forEach(s => s.disable(false)); setShot(i); glow.v = CHARS[current].sections[i].glow || 0; gsap.set('#bigword', { opacity: i ? 0 : .45 }); };
+window.__dbg = { cam, CHARS, cache, get shots() { return shots; }, get current() { return current; } };
+
+// =====================================================================
+// 7) SMYČKA VYKRESLOVÁNÍ
+// =====================================================================
+const lookAt = new THREE.Vector3();
+const clock = new THREE.Clock();
+function frame() {
+  const t = clock.getElapsedTime();
+  lookAt.set(cam.lx, cam.ly, cam.lz);
+  camera.position.set(Math.sin(cam.a) * cam.r, cam.y, Math.cos(cam.a) * cam.r);
+  const mobile = innerWidth <= 700;
+  const zoomOut = mobile ? Math.max(1, 0.62 / (innerWidth / innerHeight)) * cam.mz : 1;
+  camera.position.sub(lookAt).multiplyScalar(zoomOut).add(lookAt);
+  camera.lookAt(lookAt);
+  if (camera.fov !== cam.fov) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
+  const W = innerWidth, H = innerHeight;
+  camera.setViewOffset(W, H, mobile ? 0 : cam.sx * W, mobile ? cam.my * H : 0, W, H);
+  if (active && current) {
+    const pulse = 0.85 + 0.15 * Math.sin(t * 2.2);
+    active.emissive.forEach(({ m, base }) => { m.emissiveIntensity = base * (0.6 + glow.v * 1.8) * pulse; });
+    fxLight.intensity = glow.v * CHARS[current].light.power * pulse;
+  }
+  hero.position.y = Math.sin(t * 0.9) * 0.006;
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+frame();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  if (current) fitBigword(CHARS[current]);
+});
+</script>
+</body>
+</html>
